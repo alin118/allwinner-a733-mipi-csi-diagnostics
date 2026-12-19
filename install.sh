@@ -40,7 +40,7 @@ depmod -a
 H=${SUDO_USER:+/home/$SUDO_USER}; H=${H:-/home/orangepi}
 cp tools/selftest.sh "$H"/selftest.sh; chmod +x "$H/selftest.sh"
 if command -v gcc >/dev/null; then
-  gcc -O2 -w -o "$H/v4lview" tools/v4lview.c
+  gcc -O2 -w -o "$H/v4lview" tools/v4lview.c -lm || echo "v4lview не собрался (нужен только для просмотра на HDMI)"
 else
   echo "gcc не найден: v4lview не собран (нужен только для просмотра на HDMI)"
 fi
