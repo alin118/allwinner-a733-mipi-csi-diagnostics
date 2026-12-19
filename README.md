@@ -15,13 +15,18 @@ the vendor BSP declared the A733 MIPI CSI receiver dead — this repo is the pro
 - Кроп (цифровой зум): окно любого размера и положения через S_SELECTION; биннинг 2x2 включается автоматически, если размер в S_FMT не больше половины окна.
 - Форматы: BG10 (10 бит в 16-битном контейнере, порядок BGGR) и BA81 (8 бит, старшие разряды) - последний понимают GStreamer (bayer2rgb) и большинство программ.
 - Управление: частота кадров (S_PARM / ENUM_FRAMEINTERVALS, 2..120), экспозиция, усиление.
-- Работает с v4l2-ctl, GStreamer (v4l2src), OpenCV (CAP_V4L2, CONVERT_RGB=0).
+- Работает с v4l2-ctl и GStreamer (v4l2src + bayer2rgb). OpenCV (CAP_V4L2, CONVERT_RGB=0) ожидается совместимым, но на плате не проверялся.
+- Статус: ALPHA. Проверено на плате Orange Pi Zero 3W с ядром 6.6.98-sun60iw2 (точную версию образа смотрите в /etc/orangepi-release).
 
 ## Установка
-    sudo ./install.sh && sudo reboot
+    git clone https://github.com/alin118/allwinner-a733-mipi-csi-diagnostics
+    cd allwinner-a733-mipi-csi-diagnostics
+    sudo bash install.sh && sudo reboot
     sudo ~/selftest.sh                       # проверка режимов, fps, кропа
     sudo ~/v4lview /dev/video0 /dev/video8   # просмотр на HDMI (fb0)
-install.sh кладёт модули vin_io.ko, vin_v4l2.ko, imx219.ko в /lib/modules (оригиналы сохраняются как *.orig_vin) и подключает оверлеи device tree.
+Запускайте именно `sudo bash install.sh` (на GitHub у скрипта нет права на исполнение).
+install.sh кладёт модули vin_io.ko, vin_v4l2.ko, imx219.ko в /lib/modules (оригиналы сохраняются как *.orig_vin), копирует оверлеи device tree в /boot/dtb/allwinner/overlay и дописывает их в overlays= файла /boot/orangepiEnv.txt (копия: orangepiEnv.txt.orig_vin).
+Откат: `sudo bash uninstall.sh && sudo reboot`.
 
 ## Примеры
     v4l2-ctl -d /dev/video0 --list-formats-ext
@@ -42,5 +47,12 @@ install.sh кладёт модули vin_io.ko, vin_v4l2.ko, imx219.ko в /lib/m
 - ffmpeg (-f v4l2) устройство не видит: ядро объявляет только multiplanar-захват, а ffmpeg его не поддерживает.
 
 ## Сборка
-    cd bsp && make -C /lib/modules/$(uname -r)/build M=$PWD/drivers/vin modules ccflags-y="-I$PWD/include"
-Исходники: drivers/vin (дерево BSP с правками), готовые модули: ko/. Требуется тот же образ системы (камера описана в device tree оверлеями из dtbo/).
+Готовые модули лежат в ko/, для установки пересобирать ничего не нужно. Исходники в drivers/vin — это изменённая копия вендорского драйвера VIN из BSP Allwinner (linux-aw2501); остальной BSP в репозиторий не входит. Чтобы собрать самим, нужно полное дерево BSP на плате:
+
+    # в каталоге BSP (на плате это ~/linux-aw2501/bsp) замените drivers/vin содержимым этого репозитория, затем:
+    cd ~/linux-aw2501/bsp && make -C /lib/modules/$(uname -r)/build M=$PWD/drivers/vin modules ccflags-y="-I$PWD/include"
+
+Требуется тот же образ системы (камера описана в device tree оверлеями из dtbo/). Каталог tools/ содержит рабочие утилиты (selftest.sh, v4lview.c) и старые отладочные скрипты разработки (run*.sh, dmp*.py и др.): они привязаны к /home/orangepi и нужны только для разбора регистров.
+
+## Лицензия
+GPL-2.0 (см. LICENSE). Код в drivers/vin основан на исходниках Allwinner (заголовки авторских прав сохранены); правки помечены комментариями PATCHxxx, список в PATCHES.md.

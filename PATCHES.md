@@ -35,6 +35,31 @@ empty payloads -> "sensor dead" for 8+ days. PATCH361 forces 2 lanes when 0.
 | **411** | **vin.c** | **DUAL-CAMERA KEY: `csic_isp_input_select` — "ISP0 input k <- parser of the vinc with tdm_rx_sel=k"** (register CSIC_ISP0_IN0 + 16k) |
 | **412-416** | **vin_video.c / vin_tdm.c** | **V4L2 vb2 frame delivery via TDM software completion: RAW10->16-bit unpack in kernel, dma_sync_single_for_cpu invalidate, ioremap; fixes stop-path panic** |
 | **417-420** | **imx219.c** | **direct IMX219 exposure/gain/fps controls on the V4L2 nodes (subdev ioctl, applied on stream start)** |
+| 421 | vin_video.c | own G_PARM/S_PARM (frame rate via sensor ioctl) |
+| 422 | vin_tdm.c / vin_video.c | TDM frame geometry for the unpacker (header=ALIGN(H,64), pitch=ALIGN(W*10,512)/8) |
+| 423 | vin_tdm.c | TDM buffer reallocated on mode change (was sized once per boot -> overflow) |
+| 424 | vin_video.c | flush/quiesce of pending work on mode change and stop |
+| 425 | vin_video.c | payload W*H*2 for the 16-bit output |
+| 426 | imx219.c | constant K linking fps and frame length (fps = K/FL) |
+| **427-429** | **vin_video.c / vin_tdm.c** | **frame snapshot in the frame IRQ (vmalloc copy, `dc civac` per cache line) + invalidate: removes stripes from stale cache lines of the TDM buffer** |
+| 430 | top_reg.c, parser_reg.c, isp600, combo_csi_reg.c, tdm200_reg.c, dma140_reg.c, vipp200_reg.c | hot-path logs silenced (behind vin_debug) |
+| 431-433 | vin_video.c | honest V4L2 interface: ENUM_FMT/ENUM_FRAMESIZES, BG10<->internal RG10 translation at the ioctl boundary, correct bytesperline/sizeimage |
+| 434 | vin_video.c / imx219.c | per-mode ENUM_FRAMEINTERVALS (sensor ioctl 0x41705), fps range 2..120 |
+| 435 | imx219.c | exposure clamped to frame length - 4 lines (user value remembered) |
+| **436** | **vin_video.c / imx219.c** | **universal crop + binning: S_SELECTION CROP in sensor coordinates 3280x2464, 2x2 binning chosen automatically (sensor ioctls 0x41706-0x41708)** |
+| 437 | - | temporary diagnostics, removed |
+| **438** | **vin_video.c** | **8-bit BA81 (SBGGR8) output next to BG10 (top 8 bits of the 10-bit sample)** |
+
+## Sensor ioctls (v4l2_subdev core ioctl, defined in imx219.c)
+
+| ioctl | meaning |
+|---|---|
+| 0x41701 | exposure, units 1/16 line |
+| 0x41702 | gain, 16 = 1x ... 2048 |
+| 0x41703 / 0x41704 | set / get fps |
+| 0x41705 | max fps of a mode (arg: w, h -> fps) |
+| 0x41706 / 0x41707 | set / get crop window (x, y, w, h; w <= 0 disables) |
+| 0x41708 | remember requested output size (w, h) |
 
 ## Dual-camera wiring
 
@@ -44,6 +69,10 @@ TDM RX0+RX1 are independent channels with own DDR pkg buffers.
 
 ## Build
 
+Only inside the full vendor BSP tree (linux-aw2501) on the board; this repository contains only the modified drivers/vin:
+
 ```bash
-cd bsp && make -C /lib/modules/$(uname -r)/build M=$PWD/drivers/vin modules ccflags-y="-I$PWD/include"
+# replace bsp/drivers/vin with this repository's drivers/vin, then:
+cd ~/linux-aw2501/bsp && make -C /lib/modules/$(uname -r)/build M=$PWD/drivers/vin modules ccflags-y="-I$PWD/include"
 ```
+Prebuilt modules for kernel 6.6.98-sun60iw2 are in ko/ (install with `sudo bash install.sh`).
